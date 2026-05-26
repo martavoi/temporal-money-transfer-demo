@@ -1,0 +1,8 @@
+# binaries
+/bin/
+# env
+.env
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
