@@ -1,0 +1,70 @@
+version: '3'
+
+vars:
+  COMPOSE: podman compose -f deploy/compose.yaml
+
+tasks:
+  up:
+    desc: Start the whole stack
+    cmds:
+      - "{{.COMPOSE}} up -d --build"
+
+  down:
+    desc: Tear down the whole stack (incl. volumes)
+    cmds:
+      - "{{.COMPOSE}} down -v"
+
+  logs:
+    desc: Follow logs
+    cmds:
+      - "{{.COMPOSE}} logs -f"
+
+  ui:
+    desc: Open Temporal UI
+    cmds:
+      - open http://localhost:8233
+
+  demo-1:
+    desc: Small transfer ($50) — no compliance required
+    cmds:
+      - 'curl -sS -X POST localhost:8080/transfers -H "content-type: application/json" -d ''{"from":"acct-1","to":"acct-2","amount":50}'' | jq'
+
+  demo-2:
+    desc: Large transfer ($5000) — awaits compliance approval
+    cmds:
+      - 'curl -sS -X POST localhost:8080/transfers -H "content-type: application/json" -d ''{"from":"acct-1","to":"acct-2","amount":5000}'' | jq'
+
+  approve:
+    desc: Approve a pending transfer — usage `task approve ID=tr-xxxx`
+    cmds:
+      - 'curl -sS -X POST localhost:8080/transfers/{{.ID}}/approve -w "%{http_code}\n"'
+
+  reject:
+    desc: Reject a pending transfer — usage `task reject ID=tr-xxxx`
+    cmds:
+      - 'curl -sS -X POST localhost:8080/transfers/{{.ID}}/reject -w "%{http_code}\n"'
+
+  status:
+    desc: Show transfer status — usage `task status ID=tr-xxxx`
+    cmds:
+      - 'curl -sS localhost:8080/transfers/{{.ID}} | jq'
+
+  pay-down:
+    desc: Stop the payment service to simulate an outage
+    cmds:
+      - "{{.COMPOSE}} stop pay"
+
+  pay-up:
+    desc: Bring the payment service back
+    cmds:
+      - "{{.COMPOSE}} start pay"
+
+  sms-down:
+    desc: Stop the SMS service
+    cmds:
+      - "{{.COMPOSE}} stop sms"
+
+  sms-up:
+    desc: Bring the SMS service back
+    cmds:
+      - "{{.COMPOSE}} start sms"
