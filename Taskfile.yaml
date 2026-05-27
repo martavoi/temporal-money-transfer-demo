@@ -24,6 +24,11 @@ tasks:
     cmds:
       - open http://localhost:8233
 
+  ns-create:
+    desc: Create the money_transfer namespace (run once after first `task up`)
+    cmds:
+      - "{{.COMPOSE}} exec temporal temporal operator namespace create --namespace money_transfer --retention 24h"
+
   demo-1:
     desc: Small transfer ($50) — no compliance required
     cmds:

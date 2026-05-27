@@ -57,6 +57,7 @@ description of intent.
 
 ```bash
 task up            # podman compose: temporal + ui + postgres + 4 svcs
+task ns-create     # one-time: create the money_transfer namespace
 task ui            # open Temporal UI at :8233
 task demo-1        # $50, no compliance — happy path
 task demo-2        # $5000, awaits compliance

@@ -39,7 +39,7 @@ services:
     environment:
       API_ADDR: :8080
       TEMPORAL_HOST: temporal:7233
-      TEMPORAL_NAMESPACE: default
+      TEMPORAL_NAMESPACE: money_transfer
       COMPLIANCE_THRESHOLD: "1000"
       ESCALATE_AFTER: 2m
     ports:
@@ -55,7 +55,7 @@ services:
         BIN: worker
     environment:
       TEMPORAL_HOST: temporal:7233
-      TEMPORAL_NAMESPACE: default
+      TEMPORAL_NAMESPACE: money_transfer
       PAY_URL: http://pay:8081
       SMS_URL: http://sms:8082
     depends_on:
