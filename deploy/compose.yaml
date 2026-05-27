@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:17.10
     environment:
       POSTGRES_USER: temporal
       POSTGRES_PASSWORD: temporal
@@ -9,7 +9,7 @@ services:
       - pgdata:/var/lib/postgresql/data
 
   temporal:
-    image: temporalio/auto-setup:1.25
+    image: temporalio/auto-setup:1.29.6.1
     environment:
       DB: postgres12
       DB_PORT: 5432
@@ -22,7 +22,7 @@ services:
       - postgres
 
   temporal-ui:
-    image: temporalio/ui:2.30
+    image: temporalio/ui:2.50.0
     environment:
       TEMPORAL_ADDRESS: temporal:7233
     ports:
