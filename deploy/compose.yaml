@@ -46,6 +46,7 @@ services:
       - "8080:8080"
     depends_on:
       - temporal
+    restart: on-failure
 
   worker:
     build:
@@ -62,6 +63,7 @@ services:
       - temporal
       - pay
       - sms
+    restart: on-failure
 
   pay:
     build:
