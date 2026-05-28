@@ -10,6 +10,9 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/martavoi/temporal-money-transfer-demo/internal/moneytransfer"
+	"github.com/martavoi/temporal-money-transfer-demo/internal/moneytransfer/activities"
+	"github.com/martavoi/temporal-money-transfer-demo/pkg/pay"
+	"github.com/martavoi/temporal-money-transfer-demo/pkg/sms"
 )
 
 func main() {
@@ -24,14 +27,16 @@ func main() {
 	}
 	defer c.Close()
 
-	pay := &moneytransfer.PayActivities{URL: payURL, HTTP: &http.Client{Timeout: 3 * time.Second}}
-	sms := &moneytransfer.SMSActivities{URL: smsURL, HTTP: &http.Client{Timeout: 3 * time.Second}}
+	httpClient := &http.Client{Timeout: 3 * time.Second}
+	payClient := pay.NewHTTPClient(payURL, httpClient)
+	payActs := &activities.Pay{Client: payClient}
+	smsClient := sms.NewHTTPClient(smsURL, httpClient)
+	smsActs := &activities.SMS{Client: smsClient}
 
 	w := worker.New(c, moneytransfer.MoneyTransferQueue, worker.Options{})
 	w.RegisterWorkflow(moneytransfer.MoneyTransfer)
-	w.RegisterActivity(pay)
-	w.RegisterActivity(sms)
-	w.RegisterActivity(moneytransfer.Escalate)
+	w.RegisterActivity(payActs)
+	w.RegisterActivity(smsActs)
 
 	log.Printf("worker on %s queue=%s", temporalHost, moneytransfer.MoneyTransferQueue)
 	if err := w.Run(worker.InterruptCh()); err != nil {

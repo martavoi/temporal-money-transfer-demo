@@ -49,10 +49,26 @@ tasks:
     cmds:
       - 'curl -sS -X POST localhost:8080/transfers/{{.ID}}/reject -w "%{http_code}\n"'
 
+  cancel:
+    desc: Cancel a transfer during hold window — usage `task cancel ID=tr-xxxx`
+    cmds:
+      - 'curl -sS -X POST localhost:8080/transfers/{{.ID}}/cancel -w "%{http_code}\n"'
+
+  demo-3:
+    desc: Start transfer and cancel during hold window (prints transfer id)
+    cmds:
+      - 'curl -sS -X POST localhost:8080/transfers -H "content-type: application/json" -d ''{"from":"acct-1","to":"acct-2","amount":50}'' | jq -r .transfer_id | xargs -I{} sh -c ''echo "Transfer {}"; curl -sS -X POST localhost:8080/transfers/{}/cancel -w " cancel: %{http_code}\n"; curl -sS localhost:8080/transfers/{} | jq'''
+
   status:
     desc: Show transfer status — usage `task status ID=tr-xxxx`
     cmds:
       - 'curl -sS localhost:8080/transfers/{{.ID}} | jq'
+
+  balances:
+    desc: Show demo account balances on the pay service
+    cmds:
+      - echo "acct-1:" && curl -sS localhost:8081/accounts/acct-1 | jq
+      - echo "acct-2:" && curl -sS localhost:8081/accounts/acct-2 | jq
 
   pay-down:
     desc: Stop the payment service to simulate an outage

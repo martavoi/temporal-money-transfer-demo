@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/martavoi/temporal-money-transfer-demo/internal/moneytransfer"
 )
@@ -30,10 +32,8 @@ type statusResp struct {
 	TransferID string `json:"transfer_id"`
 	Status     string `json:"status"`
 	Phase      string `json:"phase,omitempty"`
-}
-
-type decisionReq struct {
-	Decision moneytransfer.Decision `json:"decision"`
+	Outcome    string `json:"outcome,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 }
 
 func main() {
@@ -45,9 +45,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("COMPLIANCE_THRESHOLD: %v", err)
 	}
-	escalateAfter, err := time.ParseDuration(envOr("ESCALATE_AFTER", "2m"))
+	holdWindow, err := time.ParseDuration(envOr("HOLD_WINDOW", "5m"))
 	if err != nil {
-		log.Fatalf("ESCALATE_AFTER: %v", err)
+		log.Fatalf("HOLD_WINDOW: %v", err)
 	}
 
 	c, err := client.Dial(client.Options{HostPort: temporalHost, Namespace: namespace})
@@ -75,7 +75,7 @@ func main() {
 			To:                  body.To,
 			Amount:              body.Amount,
 			ComplianceThreshold: threshold,
-			EscalateAfter:       escalateAfter,
+			HoldWindow:          holdWindow,
 		}
 		opts := client.StartWorkflowOptions{ID: req.ID, TaskQueue: moneytransfer.MoneyTransferQueue}
 		if _, err := c.ExecuteWorkflow(r.Context(), opts, moneytransfer.MoneyTransfer, req); err != nil {
@@ -93,6 +93,19 @@ func main() {
 		signalDecision(c, w, r, moneytransfer.Rejected)
 	})
 
+	mux.HandleFunc("POST /transfers/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if err := c.SignalWorkflow(r.Context(), id, "", moneytransfer.CancelSignal, nil); err != nil {
+			if errors.Is(err, context.Canceled) {
+				httpError(w, http.StatusRequestTimeout, err.Error())
+				return
+			}
+			httpError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	mux.HandleFunc("GET /transfers/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		desc, err := c.DescribeWorkflowExecution(r.Context(), id, "")
@@ -104,10 +117,23 @@ func main() {
 			TransferID: id,
 			Status:     desc.WorkflowExecutionInfo.Status.String(),
 		}
-		if qv, qerr := c.QueryWorkflow(r.Context(), id, "", "phase"); qerr == nil {
-			var phase string
-			if err := qv.Get(&phase); err == nil {
-				resp.Phase = phase
+		switch desc.WorkflowExecutionInfo.Status {
+		case enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING:
+			if qv, qerr := c.QueryWorkflow(r.Context(), id, "", "phase"); qerr == nil {
+				var phase string
+				if err := qv.Get(&phase); err == nil {
+					resp.Phase = phase
+				}
+			}
+		case enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED:
+			var result moneytransfer.TransferResult
+			if err := c.GetWorkflow(r.Context(), id, "").Get(r.Context(), &result); err == nil {
+				resp.Outcome = string(result.Outcome)
+				resp.Reason = result.Reason
+			}
+		case enumspb.WORKFLOW_EXECUTION_STATUS_FAILED:
+			if reason := workflowFailureReason(r.Context(), c, id); reason != "" {
+				resp.Reason = reason
 			}
 		}
 		writeJSON(w, http.StatusOK, resp)
@@ -117,6 +143,23 @@ func main() {
 	if err := http.ListenAndServe(addr, mux); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func workflowFailureReason(ctx context.Context, c client.Client, id string) string {
+	run := c.GetWorkflow(ctx, id, "")
+	err := run.Get(ctx, nil)
+	if err == nil {
+		return ""
+	}
+	return applicationErrorType(err)
+}
+
+func applicationErrorType(err error) string {
+	var appErr *temporal.ApplicationError
+	if errors.As(err, &appErr) {
+		return appErr.Type()
+	}
+	return ""
 }
 
 func signalDecision(c client.Client, w http.ResponseWriter, r *http.Request, d moneytransfer.Decision) {

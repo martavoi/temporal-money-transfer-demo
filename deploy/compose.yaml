@@ -41,7 +41,7 @@ services:
       TEMPORAL_HOST: temporal:7233
       TEMPORAL_NAMESPACE: money_transfer
       COMPLIANCE_THRESHOLD: "1000"
-      ESCALATE_AFTER: 2m
+      HOLD_WINDOW: 5m
     ports:
       - "8080:8080"
     depends_on:
